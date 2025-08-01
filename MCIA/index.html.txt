@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Detección de Voz - Microbit</title>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/sound@0.8/dist/teachablemachine-sound.min.js"></script>
+</head>
+<body>
+  <h1>Reconocimiento de Voz: HOLA - DUERME - COME</h1>
+  <button onclick="init()">Iniciar detección</button>
+  <p id="label">Esperando...</p>
+  <p id="confidence"></p>
+
+  <script>
+    const URL = "https://teachablemachine.withgoogle.com/models/wmSCGtlsn/"; // Asegúrate que el modelo esté en /model/
+    let model, recognizer;
+    let serialPort;
+    let writer;
+
+    async function init() {
+      // Cargar el modelo
+      const checkpointURL = URL + "model.json";
+      const metadataURL = URL + "metadata.json";
+
+      recognizer = await tmSound.create(checkpointURL, metadataURL);
+      await recognizer.ensureModelLoaded();
+      console.log("Modelo cargado");
+
+      // Iniciar audio
+      recognizeAudio();
+
+      // Conectar al puerto serial
+      connectSerial();
+    }
+
+    async function recognizeAudio() {
+      recognizer.listen(async (result) => {
+        const label = result.label;
+        const confidence = result.scores[result.labelIndex];
+
+        document.getElementById("label").innerText = "Detectado: " + label;
+        document.getElementById("confidence").innerText = "Confianza: " + (confidence * 100).toFixed(2) + "%";
+
+        if (confidence > 0.85) {
+          sendToSerial(label.toUpperCase());
+        }
+      }, {
+        probabilityThreshold: 0.75
+      });
+    }
+
+    async function connectSerial() {
+      try {
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 9600 });
+
+        writer = serialPort.writable.getWriter();
+        console.log("Conectado al puerto serial.");
+      } catch (err) {
+        console.error("Error conectando al serial: ", err);
+      }
+    }
+
+    async function sendToSerial(text) {
+      if (writer) {
+        const data = text + "\n";
+        const encoder = new TextEncoder();
+        await writer.write(encoder.encode(data));
+        console.log("Enviado al Micro:bit:", data);
+      }
+    }
+  </script>
+</body>
+</html>
